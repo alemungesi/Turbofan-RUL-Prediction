@@ -1,7 +1,7 @@
 from src.data_loader import load_engine_data, load_rul_targets
 from src.preprocessing import add_rul_target, split_by_engine
 from src.linear_regression_model import train_linear_regression_model, predict_linear_regression
-from src.evaluation import evaluate_model, plot_actual_vs_predicted
+from src.evaluation import evaluate_model, plot_actual_vs_predicted, clip_rul_predictions
 
 
 def main():
@@ -55,6 +55,8 @@ def main():
         val_data
     )
 
+    linear_predictions = clip_rul_predictions(linear_predictions)
+
     #we compare predicted RUL with the actual RUl
     linear_results = evaluate_model(val_data["RUL"],
                                    linear_predictions)
@@ -70,6 +72,11 @@ def main():
         f"Validation RMSE: "
         f"{linear_results['RMSE']:.2f} cycles"
     )
+
+    print(
+        f"Validation NASA Score: "
+        f"{linear_results['NASA Score']:.2f}"
+        )
 
     #Creating Actuals Vs Predicted RUL plots
     plot_actual_vs_predicted(

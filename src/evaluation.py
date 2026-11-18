@@ -39,6 +39,13 @@ def evaluate_model(y_true, y_pred):
         "NASA Score": nasa_score
     }
 
+def clip_rul_predictions(predictions):
+    """
+    Ensures predicted RUL values are non-negative
+    """
+    return np.clip(predictions, 0, None)
+
+
 def plot_actual_vs_predicted(y_true, y_pred, model_name, save_path):
     """
     Plot actual RUL values against predicted RUL values
