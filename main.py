@@ -73,6 +73,11 @@ def main():
         f"{linear_results['RMSE']:.2f} cycles"
     )
 
+    print(
+        f"Validation NASA Score: "
+        f"{linear_results['NASA Score']:.2f}"
+        )
+
     #Creating Actuals Vs Predicted RUL plots
     plot_actual_vs_predicted(
         val_data["RUL"],
