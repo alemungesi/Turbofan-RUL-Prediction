@@ -1,6 +1,6 @@
-import numpy as np
+
 import pandas as pd
-from sklearn.ensemble import GradientBoostingRegressor
+from xgboost import XGBRegressor 
 
 FEATURE_COLUMNS = (
     ["cycle"] +
@@ -9,34 +9,47 @@ FEATURE_COLUMNS = (
 )
 
 def train_xgboost_model(train_data):
-    # Extract features and target
+    """
+    Train an XGBoost regression model to predict RUl
+    """
+
+    #Etract features and target
     X_train = train_data[FEATURE_COLUMNS]
     y_train = train_data['RUL']
 
-    # Create the boosting model
-    model = GradientBoostingRegressor(
+    # Create the XGBoost regression model
+    model = XGBRegressor(
+        objective= "reg:squarederror",
         n_estimators=300,      # number of trees
         max_depth=4,           # how deep each tree can grow
         learning_rate=0.05,    # how much each new tree corrects the previous ones
         subsample=0.8,         # each tree learns from 80% of the rows
-        random_state=42
-    )
+        random_state=42,
+        n_jobs = -1
+        )
 
-    # Fit the model
+    # Training the model(Fit the model)
     model.fit(X_train, y_train)
 
     return model
 
 def predict_xgboost(model, test_data):
+    """
+    Predict RUL using the trained XGBoost model
+    """
+
     # Extract features
     X_test = test_data[FEATURE_COLUMNS]
 
     # Make predictions (RUL cannot be negative)
-    predictions = np.clip(model.predict(X_test), 0, None)
+    predictions = model.predict(X_test)
 
     return predictions
 
 def get_feature_importance(model):
+    """
+    Return XGBoost built in feature importance 
+    """
     importance = pd.DataFrame({
         "feature": FEATURE_COLUMNS,
         "importance": model.feature_importances_

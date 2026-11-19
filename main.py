@@ -1,6 +1,7 @@
 from src.data_loader import load_engine_data, load_rul_targets
 from src.preprocessing import add_rul_target, split_by_engine
 from src.linear_regression_model import train_linear_regression_model, predict_linear_regression
+from src.xgboost_model import train_xgboost_model, predict_xgboost 
 from src.evaluation import evaluate_model, plot_actual_vs_predicted, clip_rul_predictions
 
 
@@ -91,9 +92,58 @@ def main():
         "figures/linear_regression_actual_vs_predicted.png"
     )
 
+    #--------------------------------------------------------
+    #4. XGBoost
+    #--------------------------------------------------------
+
+    xgboost_model = train_xgboost_model(train_data)
+
+    xgboost_predictions = predict_xgboost(
+        xgboost_model,
+        val_data
+    )
+
+    #prevent negative RUL predictions
+    xgboost_predictions=clip_rul_predictions(
+        xgboost_predictions
+    )
+
+    xgboost_results = evaluate_model(
+        val_data["RUL"],
+        xgboost_predictions
+    )
+
+    plot_actual_vs_predicted(
+        val_data["RUL"],
+        xgboost_predictions,
+        "XGBoost",
+        "figures/xgboost_actual_vs_predicted.png"
+    )
+
+    print(
+        "\nXGBoost plot was saved to: "
+        "figures/xgboost_actual_vs_predicted.png"
+    )
+
+    print("\nXGBoost")
+    print("-" *40)
+    print(
+        f"Validation MAE: "
+        f"{xgboost_results['MAE']:.2f} Cycles"
+    )
+
+    print(
+        f"Validation RMSE: "
+        f"{xgboost_results['RMSE']:.2f} Cycles"
+    )
+
+    print(
+        f"Validation NASA Score: "
+        f"{xgboost_results['NASA Score']:.2f}"
+    )
 
 
-    #XGBoost
+
     #GRU
 
     #Final Evaluation
