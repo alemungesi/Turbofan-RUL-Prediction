@@ -16,7 +16,6 @@ FEATURE_COLUMNS = (
 SEQUENCE_LENGTH = 30
 
 #Reproducibility
-tf.keras.utils.set_random_seed(42)
 tf.config.experimental.enable_op_determinism()
 
 def fit_gru_scaler(train_data):
@@ -87,10 +86,13 @@ def build_gru_model(
 
     return model 
 
-def train_gru_model(X_train, y_train, X_val, y_val, epochs =50, batch_size = 64):
+def train_gru_model(X_train, y_train, X_val, y_val, epochs =50, batch_size = 64, random_state=42):
     """
     Train the GRU model using early stoping
     """
+
+    tf.keras.backend.clear_session()
+    tf.keras.utils.set_random_seed(random_state)
 
     model = build_gru_model(sequence_length=X_train.shape[1],
                             number_of_features=X_train.shape[2])
