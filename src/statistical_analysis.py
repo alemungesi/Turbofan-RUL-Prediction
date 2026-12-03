@@ -1,123 +1,115 @@
 import numpy as np
 import pandas as pd
-from scipy.stats import ttest_rel
 from itertools import combinations
+from scipy.stats import ttest_rel, binomtest
 
 
 
 MODELS = ["Linear Regression", "XGBoost", "GRU"]
+
 ALPHA = 0.05
-
-def summerize_performance(results):
-    """
-    We calculate mean and std deviation of model performance
-    across the five folds
-    """
-
-    metrics = ["MAE", "RMSE", "NASA Score", "Mean NASA Penalty"]
-
-    summary =(results.groupby(["Dataset", "Model"])[metrics].agg(["mean", "std"]))
-
-    summary.columns = [f"{metric}_{statistic}"
-                       for metric, statistic in summary.columns]
-
-    return summary.reset_index()
-
-def calculate_engine_errors(predictions):
-    """
-    Calculating absolute prediction errors for each test
-    engine and average them across five folds.
-    """
-
-    #Verifying expected test prediction records 
-
-    assert len(predictions) == 500
-    assert predictions["Engine ID"].nunique() == 100
-    assert predictions["Fold"].nunique() == 5
-
-    assert not predictions.duplicated(subset=["Fold", "Engine ID"]).any()
-
-    assert (predictions.groupby("Engine ID")["Fold"].nunique() == 5).all()
-    assert (predictions.groupby("Engine ID")["Actual RUL"].nunique() == 1).all()
-
-
-     #DataFrame for absolute errors
-
-    errors = predictions[["Fold", "Engine ID"]].copy()
-
-    for model in MODELS:
-        errors[model] = np.abs(predictions["Actual RUL"] - predictions[model])
-
-    #Averaging each engine's errors across five folds
-    engine_errors = (errors.groupby("Engine ID")[MODELS].mean())
-    assert len(engine_errors) == 100
-
-    return engine_errors
-
-def perform_paired_tests(engine_errors):
-    """
-    We perform two sides paired t-tests to compare
-    model absolute prediction errors
-    """
-
-    results=[]
-
-    for model_a, model_b in combinations(MODELS, 2):
-
-        # Performing paired t-test
-
-        t_statistic, p_value = ttest_rel(engine_errors[model_a],engine_errors[model_b])
-
-        # Calculating mean paired error difference
-        mean_difference = (engine_errors[model_a] - engine_errors[model_b]).mean()
-
-        results.append({"Model A": model_a,"Model B": model_b,"Paired Observations": len(engine_errors),
-                        "Mean Error Difference": mean_difference,"T Statistic": t_statistic,"P Value": p_value})
-
-    return pd.DataFrame(results)
+ALPHA_ADJUSTED = ALPHA / 3  # Bonferroni correction for 3 comparisons
 
 def main():
+    # Load the results from the repeated experiments
+    results_df = pd.read_csv("results/experiment_results.csv")
 
-    # Loading experimental results
-    results = pd.read_csv(
-        "results/cross_validation_results.csv"
-    )
+    predictions= pd.read_csv("results/test_engine_predictions.csv")
 
-    predictions = pd.read_csv(
-        "results/test_engine_predictions.csv"
-    )
+    #verify the expected number of records
+    assert len(results_df) == 30  # 5 runs * 3 models * 2 validation engines
+    assert len(predictions) == 500  # 5 runs * 100 test engines
 
-    # Averaging model performance across five folds
-    summary = summerize_performance(results)
+    #verify one prediction record per engine in each run
+    assert not predictions.duplicated(["Run", "Engine ID"]).any()
 
-    # Calculating individual engine errors
-    engine_errors = calculate_engine_errors(predictions)
+    #verify each engine appear in all 5 runs
+    assert predictions.groupby("Engine ID").size().eq(5).all() # Each run should have the same number of test engines
 
-    # Performing paired t-tests
-    paired_results = perform_paired_tests(engine_errors)
+    #Mean and standard deviation
+    METRICS = ["MAE", "RMSE", "NASA Score", "Mean NASA Penalty"]
 
-    # Account for the three model comparisons
-    paired_results["Significant"] = (
-        paired_results["P Value"] < ALPHA / 3
-    )
+    summary = results_df.groupby(["Dataset", "Model"])[METRICS].agg(["mean", "std"])
+    summary.columns = [f"{metric}_{stat}" for metric, stat in summary.columns]
+    summary = summary.reset_index()
 
-    # we save results
-    summary.to_csv(
-        "results/model_performance_summary.csv",
-        index=False
-    )
+    summary.to_csv("results/model_performance_summary.csv", index=False)
 
-    paired_results.to_csv(
-        "results/paired_ttest_results.csv",
-        index=False
-    )
-
-    # Displaying results
-    print("\nAverage Model Performance")
+    print("\nAverage Performance across all runs:")
     print(summary.round(4).to_string(index=False))
 
-    print("\nPaired T-Test Results")
-    print(paired_results.to_string(index=False))
+
+
+    # Calculater absolute prediction errors
+    errors = predictions[["Engine ID"]].copy()
+
+    for model in MODELS:
+        errors[model] = abs(predictions[model] - predictions["Actual RUL"])
+
+    #average each engine error across the 5 runs
+    engine_errors = errors.groupby("Engine ID")[MODELS].mean()
+
+    assert len(engine_errors) == 100, "There should be 100 unique test engines"
+
+    #statistical si=gnificance testing using paired t-tests
+
+    statistical_results = []
+
+    for model_a, model_b in combinations(MODELS, 2):
+        a = engine_errors[model_a]
+        b = engine_errors[model_b]
+
+        #paired t-test
+        statistic, p_value = ttest_rel(a, b)
+
+        #non-parametric sign test (binomial test)
+        differences = a - b
+
+        wins_a = int((differences < 0).sum())
+        wins_b = int((differences > 0).sum())
+
+        non_ties = wins_a + wins_b
+        sign_p = binomtest(wins_a, non_ties, p=0.5).pvalue if non_ties else 1.0
+
+        statistical_results.append({"Model A": model_a, "Model B": model_b,
+                                    "Paired Observations": len(a),
+                                    "Mean Error Difference": differences.mean(),
+                                    "T Statistic": statistic,
+                                    "T-test p-value": p_value,
+                                    "T-test Significant": p_value < ALPHA_ADJUSTED,
+                                    "MODEL A Wins": wins_a,
+                                    "MODEL B Wins": wins_b,
+                                    "Sign test p-value": sign_p,
+                                    "Sign Test Significant": sign_p < ALPHA_ADJUSTED})
+    statistical_df = pd.DataFrame(statistical_results)
+    statistical_df.to_csv("results/statistical_results.csv", index=False)
+
+    print("\nStatistical Significance Testing:")
+    print("Significance threshold:", ALPHA_ADJUSTED)
+    print(statistical_df.to_string(index=False))
+
+    #We verify reproduciability for seed 42
+    old = pd.read_csv("archive/five_fold_cv/test_engine_predictions.csv")
+    old = old[old["Fold"] == 1].sort_values("Engine ID")
+    new = predictions[predictions["Run"] == 1].sort_values("Engine ID")
+
+    assert np.array_equal(old["Engine ID"].to_numpy(),
+                            new["Engine ID"].to_numpy()), "Engine IDs are not aligned"
+
+    assert np.array_equal(old["Actual RUL"].to_numpy(),
+                            new["Actual RUL"].to_numpy()), "Actual RUL values are not aligned"
+
+    print("\nReproducibility check - Seed 42:")
+
+    for model in MODELS:
+
+        a = old[model].to_numpy()
+        b = new[model].to_numpy()
+
+        print(model)
+        print("Exact match:", np.array_equal(a, b))
+        print("Maximum difference", np.max(np.abs(a - b)))
+        print()
 
 
 if __name__ == "__main__":

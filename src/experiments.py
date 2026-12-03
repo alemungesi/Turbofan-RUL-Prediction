@@ -2,9 +2,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 
-from sklearn.model_selection import KFold 
 from src.data_loader import load_engine_data, load_rul_targets
-from src.preprocessing import add_rul_target
+from src.preprocessing import add_rul_target, split_by_engine
 
 from src.linear_regression_model import train_linear_regression_model, predict_linear_regression
 from src.xgboost_model import train_xgboost_model, predict_xgboost
@@ -12,47 +11,36 @@ from src.gru_model import fit_gru_scaler, create_gru_sequences, train_gru_model,
 
 from src.evaluation import evaluate_model, clip_rul_predictions
 
+RANDOM_SEEDS = [42, 100, 200, 300, 400]
 
-N_SPLITS = 5
-RANDOM_STATE = 42
-
-
-def create_engine_folds(data):
+def create_engine_runs(data):
     """
-    Create five engine-wise CV folds.
-    each fold should contain 80 training engines and 
-    20 validations ingines
+    craete a five reproducible engine-wise experiments
+    each run contains 80 training engines and 20 validation engines
     """
+    for run, seed in enumerate(RANDOM_SEEDS, start=1):
+        train_data, val_data = split_by_engine(data, test_size=0.2, random_state=seed)
 
-    # Extractin unique engine IDs 
-    engine_ids = np.sort(data["engine_id"].unique())
+        train_engines = train_data["engine_id"].unique()
+        val_engines = val_data["engine_id"].unique()
 
-    # Initilizing 5-Fold CV 
+        #We verify the expected number of engines
+        assert len(train_engines) == 80
+        assert len(val_engines) == 20
 
-    kfold = KFold(n_splits=N_SPLITS, shuffle=True, random_state=RANDOM_STATE)
-
-    for fold, (train_idx, val_idx) in enumerate(kfold.split(engine_ids), start = 1):
-
-        #We identify training and validation engines
-        train_engines = engine_ids[train_idx]
-        val_engines = engine_ids[val_idx]
-
-        #We select observation belonh=ging to each engine groups 
-        train_data = data[data["engine_id"].isin(train_engines)].copy()
-        val_data = data[data["engine_id"].isin(val_engines)].copy()
-
-        #ensure no engines appears in both datasets 
+        #We verify no engines appear in both datasets(no leakage)
         assert len(np.intersect1d(train_engines, val_engines)) == 0, "Engine data leakage detected"
 
-        yield fold, train_data, val_data
+        yield run, seed, train_data, val_data
 
-def run_fold_experiment(fold, train_data, val_data, test_data, test_rul_targets):
+
+def run_experiment(run, seed, train_data, val_data, test_data, test_rul_targets):
     """
-    We train and evaluate all the 3 models for one CV fold
+    We train and evaluate all the 3 models for one reproducible experiment.
     """
 
     #---------------------------------------------------------------------------------
-    #1. Training Linear Reegression 
+    #1. Training Linear Reegression
     #---------------------------------------------------------------------------------
 
     linear_model = train_linear_regression_model(train_data)
@@ -61,7 +49,7 @@ def run_fold_experiment(fold, train_data, val_data, test_data, test_rul_targets)
     #2. Training XGBoost
     #---------------------------------------------------------------------------------
 
-    xgboost_model = train_xgboost_model(train_data)
+    xgboost_model = train_xgboost_model(train_data, random_state=seed)
 
     #---------------------------------------------------------------------------------
     #3. Prepairing GRU sequence
@@ -76,7 +64,7 @@ def run_fold_experiment(fold, train_data, val_data, test_data, test_rul_targets)
     #---------------------------------------------------------------------------------
 
     gru_model, gru_history = train_gru_model(X_train_gru, y_train_gru, X_val_gru, y_val_gru,
-                                             epochs=50, batch_size=64, random_state=RANDOM_STATE
+                                             epochs=50, batch_size=64, random_state=seed
                                              )
 
     #---------------------------------------------------------------------------------
@@ -124,7 +112,7 @@ def run_fold_experiment(fold, train_data, val_data, test_data, test_rul_targets)
     #---------------------------------------------------------------------------------
     #8. Collect evaluation results
     #---------------------------------------------------------------------------------
-    fold_results = []
+    run_results = []
 
     for model_name, val_pred, test_pred in [
         (
@@ -136,7 +124,8 @@ def run_fold_experiment(fold, train_data, val_data, test_data, test_rul_targets)
         for dataset, actual, predicted in [("Validation", y_val_gru, val_pred),
                                            ("Test", y_test, test_pred)]:
             metrics = evaluate_model(actual,predicted)
-            fold_results.append({"Fold": fold,"Model": model_name,"Dataset": dataset,"Observations": len(actual),
+
+            run_results.append({"Run": run,"Seed": seed,"Model": model_name,"Dataset": dataset,"Observations": len(actual),
                                  "MAE": metrics["MAE"],"RMSE": metrics["RMSE"],"NASA Score": metrics["NASA Score"],
                                  "Mean NASA Penalty": (metrics["NASA Score"] / len(actual))
             })
@@ -144,18 +133,18 @@ def run_fold_experiment(fold, train_data, val_data, test_data, test_rul_targets)
     # 9. Saving individual test engine predictions
     #---------------------------------------------------------------------------------
 
-    test_predictions = pd.DataFrame({"Fold": fold,"Engine ID": test_engine_ids,"Actual RUL": y_test,
+    test_predictions = pd.DataFrame({"Run": run,"Seed": seed,"Engine ID": test_engine_ids,"Actual RUL": y_test,
                                      "Linear Regression": linear_test_predictions,"XGBoost": xgboost_test_predictions,
                                      "GRU": gru_test_predictions
     })
-    return fold_results, test_predictions
+    return run_results, test_predictions
 
 
 
 def main():
     """
-    Execute five-fold engine-wise cross-validation
-    and independent NASA test-set evaluation.
+    Execute five reproducible engine-wise experiments, and inddependent
+    NASA test-set evaluation
     """
 
     # Loading the development and official test datasets
@@ -172,78 +161,59 @@ def main():
     # Storering experimental results
     all_results = []
     all_test_predictions = []
-    all_validation_engines = []
 
-    # Executing all five folds
-    for fold, train_data, val_data in create_engine_folds(data):
+    # Executing all five runs
+    for run, seed, train_data, val_data in create_engine_runs(data):
 
         print("\n" + "=" * 65)
-        print(f"Fold {fold}/{N_SPLITS}")
+        print(f"run {run}/{len(RANDOM_SEEDS)} | Random Seed: {seed}")
         print("=" * 65)
 
-        print(
-            "Training engines:",
-            train_data["engine_id"].nunique()
-        )
-
-        print(
-            "Validation engines:",
-            val_data["engine_id"].nunique()
-        )
+        print("Training engines:",train_data["engine_id"].nunique())
+        print("Validation engines:",val_data["engine_id"].nunique())
 
         print("Training rows:", len(train_data))
         print("Validation rows:", len(val_data))
 
-        all_validation_engines.extend(
-            val_data["engine_id"].unique()
-        )
-
         # Training and evaluate all three models
-        fold_results, test_predictions = run_fold_experiment(
-            fold,
+        run_results, test_predictions = run_experiment(
+            run,
+            seed,
             train_data,
             val_data,
             test_data,
             test_rul_targets
         )
 
-        # Collecting fold results
-        all_results.extend(fold_results)
+        # Collecting experiment results
+        all_results.extend(run_results)
         all_test_predictions.append(test_predictions)
 
-        # Display results for the current fold
-        print(f"\nFold {fold} Results")
+        # Display results for the current run
+        print(f"\nRun {run} Results")
 
         print(
-            pd.DataFrame(fold_results)
+            pd.DataFrame(run_results)
             .round(2)
             .to_string(index=False)
         )
 
-    # Verifying every engine was validated exactly once
-    unique_engines, counts = np.unique(
-        all_validation_engines,
-        return_counts=True
-    )
-
-    assert len(unique_engines) == 100
-    assert (counts == 1).all()
-
-    # Combining results from all five folds
+    # combining reulsts from all five runs
     results_df = pd.DataFrame(all_results)
 
     predictions_df = pd.concat(
         all_test_predictions,
         ignore_index=True
-    )
+        )
 
-    # Verifying the expected number of records
-    assert len(results_df) == 30
-    assert len(predictions_df) == 500
+    # Verifying expected number of records
+    assert len(results_df) == len(RANDOM_SEEDS) * 3 * 2  # 5 runs * 3 models * 2 datasets
+    assert len(predictions_df) == len(RANDOM_SEEDS) * 100  # 5 runs * 100 test engines
 
-    # Saving experimental results
+    # saving the repeated experiment results to CSV files
+
     results_df.to_csv(
-        "results/cross_validation_results.csv",
+        "results/experiment_results.csv",
         index=False
     )
 
@@ -260,12 +230,12 @@ def main():
     print(results_df.round(2).to_string(index=False))
 
     print("\nResults saved to:")
-    print("results/cross_validation_results.csv")
+    print("results/experiment_results.csv")
     print("results/test_engine_predictions.csv")
 
 
 if __name__ == "__main__":
     main()
-    
+
 
 

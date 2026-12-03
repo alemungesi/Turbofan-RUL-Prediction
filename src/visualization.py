@@ -7,7 +7,7 @@ from pathlib import Path
 
 def main ():
     # Loading the performance summary from the repeated experiments
-    summary = pd.read_csv("results/repeated_performance_summary.csv")
+    summary = pd.read_csv("results/model_performance_summary.csv")
 
     #creating figure directory if it does not exist
     Path("figures").mkdir(exist_ok=True)
@@ -23,11 +23,11 @@ def main ():
     test = test.set_index("Model").loc[models]
 
     #---------------------------------------------------------------------------------
-    #1. validation performance 
+    #1. validation performance
     #---------------------------------------------------------------------------------
 
-    validation[["MAE_mean", "RMSE_mean"]].plot(kind="bar", 
-                yerr=validation[["MAE_std", "RMSE_std"]].to_numpy().T, 
+    validation[["MAE_mean", "RMSE_mean"]].plot(kind="bar",
+                yerr=validation[["MAE_std", "RMSE_std"]].to_numpy().T,
                 figsize=(9, 5), capsize=4)
 
     plt.title("Validation Performance Across 5 Runs")
@@ -36,14 +36,14 @@ def main ():
     plt.legend(["MAE", "RMSE"])
     plt.xticks(rotation=0)
     plt.tight_layout()
-    plt.savefig("figures/repeated_validation_comparison.png", dpi=300)
+    plt.savefig("figures/validation_model_comparison.png", dpi=300)
     plt.close()
 
     #---------------------------------------------------------------------------------
     #2. independent test performance
     #---------------------------------------------------------------------------------
-    test[["MAE_mean", "RMSE_mean"]].plot(kind="bar", 
-                yerr=test[["MAE_std", "RMSE_std"]].to_numpy().T, 
+    test[["MAE_mean", "RMSE_mean"]].plot(kind="bar",
+                yerr=test[["MAE_std", "RMSE_std"]].to_numpy().T,
                 figsize=(9, 5), capsize=4)
 
     plt.title("Independent Test Performance Across 5 Runs")
@@ -52,7 +52,7 @@ def main ():
     plt.legend(["MAE", "RMSE"])
     plt.xticks(rotation=0)
     plt.tight_layout()
-    plt.savefig("figures/repeated_test_comparison.png", dpi=300)
+    plt.savefig("figures/test_model_comparison.png", dpi=300)
     plt.close()
 
     #---------------------------------------------------------------------------------
@@ -66,14 +66,14 @@ def main ():
     plt.ylabel("NASA Score")
     plt.xlabel("Model")
     plt.tight_layout()
-    plt.savefig("figures/repeated_nasa_score_comparison.png", dpi=300)
+    plt.savefig("figures/nasa_score_comparison.png", dpi=300)
     plt.close()
 
     #---------------------------------------------------------------------------------
-    #4. Test performance across five runs 
+    #4. Test performance across five runs
     #---------------------------------------------------------------------------------
 
-    results = pd.read_csv("results/repeated_experiment_results.csv")
+    results = pd.read_csv("results/experiment_results.csv")
     test_results = results[results["Dataset"] == "Test"]
 
     for metric in ["MAE", "RMSE"]:
@@ -89,7 +89,7 @@ def main ():
         plt.xticks(test_results["Run"].unique())
         plt.legend()
         plt.tight_layout()
-        plt.savefig(f"figures/repeated_test_{metric.lower()}_across_runs.png", dpi=300)
+        plt.savefig(f"figures/test_{metric.lower()}_across_runs.png", dpi=300)
         plt.close()
 
     print("All five performance figures saved successfully.")
