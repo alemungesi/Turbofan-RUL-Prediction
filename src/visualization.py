@@ -1,43 +1,98 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 
-def plot_model_comparison(summary, dataset, save_path):
-    """
-    Compare average MAE and RMSE across the three models.
-    """
 
-    data = summary[summary["Dataset"] == dataset]
 
-    data = data.set_index("Model").loc[["Linear Regression", "XGBoost", "GRU"]]
+def main ():
+    # Loading the performance summary from the repeated experiments
+    summary = pd.read_csv("results/repeated_performance_summary.csv")
 
-    ax = data[["MAE_mean", "RMSE_mean"]].plot(kind="bar",
-                                              figsize=(9, 6),
-                                              color=["steelblue", "darkorange"],
-                                              width=0.65,
-                                              rot=0)
-    ax.set_title(f"{dataset} Model Performance Comparison")
-    ax.set_xlabel("Model")
-    ax.set_ylabel("Prediction Error (Cycles)")
-    ax.legend(["MAE", "RMSE"])
-    ax.grid(axis="y", alpha=0.3)
+    #creating figure directory if it does not exist
+    Path("figures").mkdir(exist_ok=True)
 
-    # Display numerical values above bars
-    for container in ax.containers:
-        ax.bar_label(container, fmt="%.2f", padding=3)
+    #Spearatinng validations and test results
+    validation = summary[summary["Dataset"] == "Validation"]
+    test = summary[summary["Dataset"] == "Test"]
 
+    #setting model order for consistent plotting
+    models = ["Linear Regression", "XGBoost", "GRU"]
+
+    validation = validation.set_index("Model").loc[models]
+    test = test.set_index("Model").loc[models]
+
+    #---------------------------------------------------------------------------------
+    #1. validation performance 
+    #---------------------------------------------------------------------------------
+
+    validation[["MAE_mean", "RMSE_mean"]].plot(kind="bar", 
+                yerr=validation[["MAE_std", "RMSE_std"]].to_numpy().T, 
+                figsize=(9, 5), capsize=4)
+
+    plt.title("Validation Performance Across 5 Runs")
+    plt.ylabel("RUL Error (Cycles)")
+    plt.xlabel("Model")
+    plt.legend(["MAE", "RMSE"])
+    plt.xticks(rotation=0)
     plt.tight_layout()
-    plt.savefig(save_path, dpi=300)
+    plt.savefig("figures/repeated_validation_comparison.png", dpi=300)
     plt.close()
 
-def main():
+    #---------------------------------------------------------------------------------
+    #2. independent test performance
+    #---------------------------------------------------------------------------------
+    test[["MAE_mean", "RMSE_mean"]].plot(kind="bar", 
+                yerr=test[["MAE_std", "RMSE_std"]].to_numpy().T, 
+                figsize=(9, 5), capsize=4)
 
-    summary = pd.read_csv("results/model_performance_summary.csv")
+    plt.title("Independent Test Performance Across 5 Runs")
+    plt.ylabel("RUL Error (Cycles)")
+    plt.xlabel("Model")
+    plt.legend(["MAE", "RMSE"])
+    plt.xticks(rotation=0)
+    plt.tight_layout()
+    plt.savefig("figures/repeated_test_comparison.png", dpi=300)
+    plt.close()
 
-    plot_model_comparison(summary,"Validation","figures/validation_model_comparison.png")
-    plot_model_comparison(summary,"Test","figures/test_model_comparison.png")
+    #---------------------------------------------------------------------------------
+    #3. NASA Test Score comparison
+    #---------------------------------------------------------------------------------
 
-    print("Model comparison plots saved successfully.")
+    plt.figure(figsize=(9, 5))
+    plt.bar(models, test["NASA Score_mean"], yerr=test["NASA Score_std"],
+            capsize=4)
+    plt.title("NASA Test Score Across 5 Runs")
+    plt.ylabel("NASA Score")
+    plt.xlabel("Model")
+    plt.tight_layout()
+    plt.savefig("figures/repeated_nasa_score_comparison.png", dpi=300)
+    plt.close()
+
+    #---------------------------------------------------------------------------------
+    #4. Test performance across five runs 
+    #---------------------------------------------------------------------------------
+
+    results = pd.read_csv("results/repeated_experiment_results.csv")
+    test_results = results[results["Dataset"] == "Test"]
+
+    for metric in ["MAE", "RMSE"]:
+        plt.figure(figsize=(9, 5))
+        for model in models:
+            model_data = test_results[test_results["Model"] == model].sort_values("Run")
+
+            plt.plot(model_data["Run"], model_data[metric], marker="o", label=model)
+
+        plt.title(f"Test {metric} Across 5 Runs")
+        plt.ylabel(f"{metric} (Cycles)")
+        plt.xlabel("Run")
+        plt.xticks(test_results["Run"].unique())
+        plt.legend()
+        plt.tight_layout()
+        plt.savefig(f"figures/repeated_test_{metric.lower()}_across_runs.png", dpi=300)
+        plt.close()
+
+    print("All five performance figures saved successfully.")
 
 if __name__ == "__main__":
      main()

@@ -8,12 +8,12 @@ FEATURE_COLUMNS = (
     [f"sensor_{i}" for i in range(1, 22)]
 )
 
-def train_xgboost_model(train_data):
+def train_xgboost_model(train_data, random_state=42):
     """
-    Train an XGBoost regression model to predict RUl
+    Train an XGBoost regression model to predict RUL
     """
 
-    #Etract features and target
+    # Extract features and target
     X_train = train_data[FEATURE_COLUMNS]
     y_train = train_data['RUL']
 
@@ -24,7 +24,7 @@ def train_xgboost_model(train_data):
         max_depth=4,           # how deep each tree can grow
         learning_rate=0.05,    # how much each new tree corrects the previous ones
         subsample=0.8,         # each tree learns from 80% of the rows
-        random_state=42,
+        random_state=random_state,
         n_jobs = -1
         )
 
