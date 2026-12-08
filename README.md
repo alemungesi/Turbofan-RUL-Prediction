@@ -51,8 +51,8 @@ significance threshold of 0.0167(0.05/3) within each test method.
 Average independent test accuracy across five runs:
 
 Linear Regression: MAE = 26.23, RMSE = 31.62 and NASA Score = 8,189.45
-XGBoost: MAE = 19.48, RMSE = 27.09  and NASA Score = 12,563.47
-GRU: **18.15**, RMSE = **24.93**  and NASA Score = **4,048.98**
+XGBoost: MAE = 19.48, RMSE = 27.09 and NASA Score = 12,563.47
+GRU:MAE **18.15**, RMSE = **24.93** and NASA Score = **4,048.98**
 
 ## Findings
 
