@@ -5,7 +5,7 @@ def add_rul_target(data):
     """
     Adds a Remaining Useful Life (RUL) target column to the training dataset based on the maximum cycle for each unit.
     """
-    dat = data.copy()
+    data = data.copy()
 
     
     # find the final cycle for each engine
